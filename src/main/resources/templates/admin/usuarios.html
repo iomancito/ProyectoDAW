@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <title>Gestión de Usuarios</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
+    <!-- Bootstrap + FontAwesome -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+    <!-- Hoja de estilos personalizada -->
+    <link rel="stylesheet" href="/css/login.css">
+	<script th:src="@{/js/jsfunctions.js}"></script>
+
+</head>
+<body class="bg-light">
+	
+	<div class="toast-container position-fixed top-0 start-50 translate-middle-x p-3">
+	  <div id="alert-toast" class="toast align-items-center text-bg-success border-0" role="alert">
+	    <div class="d-flex">
+	      <div class="toast-body">
+	        ¡Operación realizada con éxito!
+	      </div>
+	      <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button>
+	    </div>
+	  </div>
+	</div>
+
+<div class="container py-5">
+
+    <!-- Barra superior -->
+    <nav class="navbar navbar-expand-lg navbar-light bg-white mb-3 shadow-sm rounded p-3">
+        <div class="container-fluid">
+            <!-- Botón menú lateral -->
+            <button class="btn btn-success me-3" type="button" data-bs-toggle="offcanvas" data-bs-target="#sidebarMenu">
+                <i class="fa fa-bars"></i> Menú
+            </button>
+
+            <span class="navbar-text flex-grow-1">
+                Usuario: <strong th:text="${#authentication.name}">NombreUsuario</strong>
+            </span>
+
+            <form th:action="@{/logout}" method="post" class="mb-0">
+                <button class="btn btn-outline-danger btn-sm" type="submit">Cerrar sesión</button>
+            </form>
+        </div>
+    </nav>
+
+    <!-- Encabezado -->
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-4">
+        <h1 class="text-success">Gestión de Usuarios</h1>
+        <button class="btn btn-success mt-2 mt-sm-0" onclick="openCreatePopup()">
+            <i class="fa fa-plus"></i> Añadir usuario
+        </button>
+    </div>
+
+    <!-- Tabla usuarios -->
+    <div class="table-responsive">
+        <table class="table table-bordered table-hover align-middle text-center bg-white shadow-sm rounded">
+            <thead class="table-success">
+                <tr>
+                    <th>ID</th>
+                    <th>Nombre</th>
+                    <th>Email</th>
+                    <th>Rol</th>
+                    <th>Línea asignada</th>
+                    <th style="width: 150px;">Acciones</th>
+                </tr>
+            </thead>
+            <tbody id="usuarios-table-body"></tbody>
+        </table>
+    </div>
+
+    <!-- Menú lateral -->
+    <div class="offcanvas offcanvas-start" tabindex="-1" id="sidebarMenu">
+        <div class="offcanvas-header">
+            <h5 class="offcanvas-title">Navegación</h5>
+            <button type="button" class="btn-close text-reset" data-bs-dismiss="offcanvas"></button>
+        </div>
+        <div class="offcanvas-body">
+            <ul class="list-unstyled">
+                <li><a href="/" class="text-decoration-none text-success"><i class="fa fa-home me-2"></i>Inicio</a></li>
+                <li><a href="/admin/usuarios" class="text-decoration-none text-success"><i class="fa fa-users me-2"></i>Gestión de Usuarios</a></li>
+                <li><a href="/admin/materiales" class="text-decoration-none text-success"><i class="fa fa-boxes me-2"></i>Gestión de Materiales</a></li>
+                <li><a href="/admin/paradas" class="text-decoration-none text-success"><i class="fa fa-stopwatch me-2"></i>Gestión de Paradas</a></li>
+                <li><a href="/admin/naves" class="text-decoration-none text-success"><i class="fa fa-warehouse me-2"></i>Gestión de Naves</a></li>
+                <li><a href="/admin/lineas" class="text-decoration-none text-success"><i class="fa fa-project-diagram me-2"></i>Gestión de Líneas</a></li>
+                <li><a href="/admin/pedidos" class="text-decoration-none text-success"><i class="fa fa-truck me-2"></i>Gestión de Pedidos</a></li>
+            </ul>
+        </div>
+    </div>
+</div>
+
+<!-- Overlay y popups -->
+<div id="overlay" class="overlay"></div>
+
+<!-- Popup crear/editar -->
+<div id="popup-form" class="popup rounded shadow-lg">
+    <h4 id="popup-title" class="text-success mb-3"></h4>
+    <input type="hidden" id="usuario-id">
+
+    <div class="mb-3">
+        <label for="usuario-nombre" class="form-label">Nombre:</label>
+        <input type="text" id="usuario-nombre" class="form-control" placeholder="Introduce el nombre"
+               required minlength="5" maxlength="20"
+               title="Debe tener entre 5 y 20 caracteres.">
+    </div>
+
+    <div class="mb-3">
+        <label for="usuario-email" class="form-label">Email:</label>
+        <input type="email" id="usuario-email" class="form-control" placeholder="Introduce el email" required>
+    </div>
+
+    <div class="mb-3">
+        <label for="usuario-password" class="form-label">Contraseña:</label>
+        <input type="password" id="usuario-password" class="form-control"
+               placeholder="Introduce la contraseña"
+               required pattern="^(?=.*[A-Z])(?=.*[a-z])(?=.*[#?!@$%^&*-]).{8,}$"
+               title="Debe tener al menos 8 caracteres, una mayúscula, una minúscula y un símbolo especial.">
+    </div>
+
+    <div class="mb-3">
+        <label for="usuario-rol" class="form-label">Rol:</label>
+        <select id="usuario-rol" class="form-select" onchange="toggleLineaSelect()"></select>
+    </div>
+
+    <div class="mb-3">
+        <label for="usuario-linea" class="form-label">Línea:</label>
+        <select id="usuario-linea" class="form-select" disabled>
+            <option value="" hidden></option>
+        </select>
+    </div>
+
+    <div class="popup-buttons">
+        <button class="btn btn-success me-2" onclick="saveUsuario()">Aceptar</button>
+        <button class="btn btn-outline-secondary" onclick="closePopup()">Cancelar</button>
+    </div>
+</div>
+
+<!-- Popup borrar -->
+<div id="popup-delete" class="popup rounded shadow-lg">
+    <h5 id="delete-message" class="mb-4"></h5>
+    <div class="popup-buttons">
+        <button class="btn btn-danger me-2" onclick="confirmDelete()">Sí</button>
+        <button class="btn btn-outline-secondary" onclick="closePopup()">No</button>
+    </div>
+</div>
+
+<!-- JS -->
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+async function cargarUsuarios() {
+    const res = await fetch('/api/usuario');
+    const usuarios = await res.json();
+    const tbody = document.getElementById('usuarios-table-body');
+    tbody.innerHTML = '';
+    usuarios.forEach(u => {
+        const row = document.createElement('tr');
+        row.innerHTML = `
+            <td>${u.id}</td>
+            <td>${u.nombre || ''}</td>
+            <td>${u.email || ''}</td>
+            <td>${u.rol || ''}</td>
+            <td>${u.lineaAsignada?.nombre || ''}</td>
+            <td>
+                <button class="btn btn-sm btn-outline-primary me-2" onclick="openEditPopup(${u.id}, '${u.nombre || ''}', '${u.email || ''}', '${u.rol || ''}', ${u.lineaAsignada?.id || 'null'})">
+                    <i class="fa fa-pencil"></i>
+                </button>
+                <button class="btn btn-sm btn-outline-danger" onclick="openDeletePopup(${u.id}, '${u.nombre || ''}')">
+                    <i class="fa fa-trash"></i>
+                </button>
+            </td>
+        `;
+        tbody.appendChild(row);
+    });
+}
+
+function toggleLineaSelect() {
+    const rol = document.getElementById('usuario-rol').value;
+    const lineaSelect = document.getElementById('usuario-linea');
+    lineaSelect.disabled = rol !== "USUARIO_LINEA";
+    if (!lineaSelect.disabled && lineaSelect.options.length > 1) {
+        lineaSelect.selectedIndex = 1;
+    } else {
+        lineaSelect.selectedIndex = 0;
+    }
+}
+
+async function cargarRoles(selectedRol = "USUARIO_LINEA") {
+    const roles = ["ADMINISTRADOR", "USUARIO_LINEA", "USUARIO_ALMACEN"];
+    const select = document.getElementById('usuario-rol');
+    select.innerHTML = '';
+    roles.forEach(r => {
+        const opt = document.createElement('option');
+        opt.value = r;
+        opt.textContent = r;
+        if (r === selectedRol) opt.selected = true;
+        select.appendChild(opt);
+    });
+}
+
+async function cargarLineas(selectedId = null) {
+    const res = await fetch('/api/linea/nombre');
+    const lineas = await res.json();
+    const select = document.getElementById('usuario-linea');
+    select.innerHTML = '<option value="" hidden></option>';
+    lineas.forEach(l => {
+        const opt = document.createElement('option');
+        opt.value = l.id;
+        opt.textContent = l.nombre;
+        if (l.id === selectedId) opt.selected = true;
+        select.appendChild(opt);
+    });
+}
+
+let currentAction = null;
+let deleteId = null;
+
+function openCreatePopup() {
+    document.getElementById('popup-title').innerText = "Crear nuevo usuario";
+    document.getElementById('usuario-id').value = "";
+    document.getElementById('usuario-nombre').value = "";
+    document.getElementById('usuario-email').value = "";
+    document.getElementById('usuario-password').value = "";
+    cargarRoles("USUARIO_LINEA");
+    cargarLineas();
+    currentAction = "create";
+    showPopup('popup-form');
+}
+
+function openEditPopup(id, nombre, email, rol, lineaId) {
+    document.getElementById('popup-title').innerText = "Editar usuario";
+    document.getElementById('usuario-id').value = id;
+    document.getElementById('usuario-nombre').value = nombre;
+    document.getElementById('usuario-email').value = email;
+    document.getElementById('usuario-password').value = "";
+    cargarRoles(rol);
+    cargarLineas(lineaId);
+    currentAction = "edit";
+    showPopup('popup-form');
+}
+
+function openDeletePopup(id, nombre) {
+    document.getElementById('delete-message').innerText = `¿Desea eliminar el usuario "${nombre}"?`;
+    deleteId = id;
+    showPopup('popup-delete');
+}
+
+function showPopup(id) {
+    document.getElementById('overlay').style.display = 'block';
+    document.getElementById(id).style.display = 'block';
+}
+
+function closePopup() {
+    document.getElementById('overlay').style.display = 'none';
+    document.querySelectorAll('.popup').forEach(p => p.style.display = 'none');
+}
+
+function validarEmail(email) {
+    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+}
+
+async function saveUsuario() {
+    const id = document.getElementById('usuario-id').value;
+    const nombre = document.getElementById('usuario-nombre').value.trim();
+    const email = document.getElementById('usuario-email').value.trim();
+    const password = document.getElementById('usuario-password').value.trim();
+    const rol = document.getElementById('usuario-rol').value;
+    const lineaId = document.getElementById('usuario-linea').value;
+
+    if (!nombre || !email) {
+        showFeedbackPopup("❌ El nombre y email no pueden estar vacíos");
+        return;
+    }
+    if (!validarEmail(email)) {
+        showFeedbackPopup("❌ Formato de email incorrecto");
+        return;
+    }
+    if (currentAction == "create" && !password.match(/^(?=.*[A-Z])(?=.*[a-z])(?=.*[#?!@$%^&*-]).{8,}$/)) {
+        showFeedbackPopup("❌ Password inválido. Debe tener al menos 8 caracteres, una mayúscula, una minúscula y un símbolo especial.");
+        return;
+    }
+
+    let url = '/api/usuario';
+    let method = 'POST';
+    let body = { nombre, email, password, rol };
+
+    if (rol === "USUARIO_LINEA") {
+        body.lineaAsignada = { id: lineaId };
+    } else {
+        body.lineaAsignada = null;
+    }
+
+    if (currentAction === "edit") {
+        method = 'PUT';
+        body = { id, nombre, email, password, rol, lineaAsignada: (rol === "USUARIO_LINEA") ? { id: lineaId } : null };
+    }
+
+    const response = await fetch(url, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+    });
+
+	showToast(response.ok ? "Operación realizada con éxito" : (await response.json()).error, response.ok ? "success" : "danger");
+    closePopup();
+    cargarUsuarios();
+}
+
+async function confirmDelete() {
+    const response = await fetch(`/api/usuario/${deleteId}`, { method: 'DELETE' });
+	showToast(response.ok ? "Operación realizada con éxito" : (await response.json()).error, response.ok ? "success" : "danger");
+
+    closePopup();
+    cargarUsuarios();
+}
+
+function showFeedbackPopup(message) {
+    const feedback = document.createElement('div');
+    feedback.className = 'alert alert-info position-fixed top-0 start-50 translate-middle-x mt-3 shadow';
+    feedback.style.zIndex = 9999;
+    feedback.innerText = message;
+    document.body.appendChild(feedback);
+    setTimeout(() => feedback.remove(), 4000);
+}
+
+cargarUsuarios();
+</script>
+</body>
+</html>

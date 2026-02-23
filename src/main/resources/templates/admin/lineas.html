@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <title>Gestión de Líneas de Producción</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
+    <!-- Bootstrap + FontAwesome -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+    <!-- Hoja de estilos personalizada -->
+    <link rel="stylesheet" th:href="@{/css/login.css}">
+    <script th:src="@{/js/jsfunctions.js}"></script>
+</head>
+<body class="bg-light">
+
+<div class="container py-5">
+
+	<!-- Barra superior -->
+	<nav class="navbar navbar-light bg-light mb-3 shadow-sm rounded p-2">
+	    <div class="container-fluid">
+	        <!-- Botón menú lateral -->
+	        <button class="btn btn-success me-3" type="button" data-bs-toggle="offcanvas" data-bs-target="#sidebarMenu">
+	            <i class="fa fa-bars"></i> Menú
+	        </button>
+
+	        <span class="navbar-text">
+	            Usuario: <strong th:text="${#authentication.name}">NombreUsuario</strong>
+	        </span>
+	        <form th:action="@{/logout}" method="post">
+	            <button class="btn btn-outline-danger btn-sm" type="submit">Cerrar sesión</button>
+	        </form>
+	    </div>
+	</nav>
+
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h1 class="text-success">Gestión de Líneas de Producción</h1>
+        <button class="btn btn-success" onclick="openCreatePopup()">
+            <i class="fa fa-plus"></i> Añadir línea
+        </button>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table table-bordered table-hover align-middle text-center bg-white shadow-sm rounded">
+            <thead class="table-success">
+                <tr>
+                    <th>ID</th>
+                    <th>Nombre</th>
+                    <th>Nave</th>
+                    <th>Parada</th>
+                    <th style="width: 150px;">Acciones</th>
+                </tr>
+            </thead>
+            <tbody id="lineas-table-body"></tbody>
+        </table>
+    </div>
+
+
+    <!-- Menú lateral -->
+    <div class="offcanvas offcanvas-start" tabindex="-1" id="sidebarMenu">
+        <div class="offcanvas-header">
+            <h5 class="offcanvas-title">Navegación</h5>
+            <button type="button" class="btn-close text-reset" data-bs-dismiss="offcanvas"></button>
+        </div>
+        <div class="offcanvas-body">
+			<ul class="list-unstyled">
+			    <li><a href="/" class="text-decoration-none text-success"><i class="fa fa-home me-2"></i>Inicio</a></li>
+			    <li><a href="/admin/usuarios" class="text-decoration-none text-success"><i class="fa fa-users me-2"></i>Gestión de Usuarios</a></li>
+			    <li><a href="/admin/materiales" class="text-decoration-none text-success"><i class="fa fa-cogs me-2"></i>Gestión de Materiales</a></li>
+				<li><a href="/admin/paradas" class="text-decoration-none text-success"><i class="fa fa-cogs me-2"></i>Gestión de Paradas</a></li>
+				<li><a href="/admin/naves" class="text-decoration-none text-success"><i class="fa fa-cogs me-2"></i>Gestión de Naves</a></li>
+				<li><a href="/admin/lineas" class="text-decoration-none text-success"><i class="fa fa-cogs me-2"></i>Gestión de Líneas</a></li>
+				<li><a href="/admin/pedidos" class="text-decoration-none text-success"><i class="fa fa-cogs me-2"></i>Gestión de Pedidos</a></li>
+			</ul>
+        </div>
+    </div>
+</div>
+
+<!-- Overlay y popups -->
+<div id="overlay" class="overlay"></div>
+
+<!-- Popup crear/editar -->
+<div id="popup-form" class="popup rounded shadow-lg">
+    <h4 id="popup-title" class="text-success mb-3"></h4>
+    <input type="hidden" id="linea-id">
+
+    <div class="mb-3">
+        <label for="linea-nombre" class="form-label">Nombre:</label>
+        <input type="text" id="linea-nombre" class="form-control" placeholder="Introduce el nombre">
+    </div>
+
+    <div class="mb-3">
+        <label for="linea-nave" class="form-label">Nave:</label>
+        <select id="linea-nave" class="form-select"></select>
+    </div>
+
+    <div class="mb-3">
+        <label for="linea-parada" class="form-label">Parada:</label>
+        <select id="linea-parada" class="form-select"></select>
+    </div>
+
+    <div class="popup-buttons">
+        <button class="btn btn-success me-2" onclick="savelinea()">Aceptar</button>
+        <button class="btn btn-outline-secondary" onclick="closePopup()">Cancelar</button>
+    </div>
+</div>
+
+<!-- Popup borrar -->
+<div id="popup-delete" class="popup rounded shadow-lg">
+    <h5 id="delete-message" class="mb-4"></h5>
+    <div class="popup-buttons">
+        <button class="btn btn-danger me-2" onclick="confirmDelete()">Sí</button>
+        <button class="btn btn-outline-secondary" onclick="closePopup()">No</button>
+    </div>
+</div>
+
+<!-- JS -->
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+async function cargarlineas() {
+    const res = await fetch('/api/linea');
+    const lineas = await res.json();
+    const tbody = document.getElementById('lineas-table-body');
+    tbody.innerHTML = '';
+    lineas.forEach(p => {
+        const row = document.createElement('tr');
+        row.innerHTML = `
+            <td>${p.id}</td>
+            <td>${p.nombre || ''}</td>
+            <td>${p.nave?.nombre || ''}</td>
+            <td>${p.parada?.nombre || ''}</td>
+            <td>
+                <button class="btn btn-sm btn-outline-primary me-2" onclick="openEditPopup(${p.id}, '${p.nombre || ''}', ${p.nave?.id || 'null'}, ${p.parada?.id || 'null'})">
+                    <i class="fa fa-pencil"></i>
+                </button>
+                <button class="btn btn-sm btn-outline-danger" onclick="openDeletePopup(${p.id}, '${p.nombre || ''}')">
+                    <i class="fa fa-trash"></i>
+                </button>
+            </td>
+        `;
+        tbody.appendChild(row);
+    });
+}
+
+async function cargarNaves() {
+    const res = await fetch('/api/nave');
+    const naves = await res.json();
+    const select = document.getElementById('linea-nave');
+    select.innerHTML = '';
+    naves.forEach((n, i) => {
+        const opt = document.createElement('option');
+        opt.value = n.id;
+        opt.textContent = n.nombre;
+        if (i === 0) opt.selected = true;
+        select.appendChild(opt);
+    });
+}
+
+async function cargarParadas() {
+    const res = await fetch('/api/parada');
+    const paradas = await res.json();
+    const select = document.getElementById('linea-parada');
+    select.innerHTML = '';
+    paradas.forEach((p, i) => {
+        const opt = document.createElement('option');
+        opt.value = p.id;
+        opt.textContent = p.nombre;
+        if (i === 0) opt.selected = true;
+        select.appendChild(opt);
+    });
+}
+
+let currentAction = null;
+let deleteId = null;
+
+function openCreatePopup() {
+    document.getElementById('popup-title').innerText = "Crear nueva línea";
+    document.getElementById('linea-id').value = "";
+    document.getElementById('linea-nombre').value = "";
+    cargarNaves();
+    cargarParadas();
+    currentAction = "create";
+    showPopup('popup-form');
+}
+
+function openEditPopup(id, nombre, naveId, paradaId) {
+    document.getElementById('popup-title').innerText = "Editar línea";
+    document.getElementById('linea-id').value = id;
+    document.getElementById('linea-nombre').value = nombre;
+    cargarNaves().then(() => document.getElementById('linea-nave').value = naveId);
+    cargarParadas().then(() => document.getElementById('linea-parada').value = paradaId);
+    currentAction = "edit";
+    showPopup('popup-form');
+}
+
+function openDeletePopup(id, nombre) {
+    document.getElementById('delete-message').innerText = `¿Desea eliminar la línea "${nombre}"?`;
+    deleteId = id;
+    showPopup('popup-delete');
+}
+
+function showPopup(id) {
+    document.getElementById('overlay').style.display = 'block';
+    document.getElementById(id).style.display = 'block';
+}
+
+function closePopup() {
+    document.getElementById('overlay').style.display = 'none';
+    document.querySelectorAll('.popup').forEach(p => p.style.display = 'none');
+}
+
+async function savelinea() {
+    const id = document.getElementById('linea-id').value;
+    const nombre = document.getElementById('linea-nombre').value;
+    const naveId = document.getElementById('linea-nave').value;
+    const paradaId = document.getElementById('linea-parada').value;
+
+    if (!nombre.trim()) {
+        showToast('El nombre no puede estar vacío', 'warning');
+        return;
+    }
+    let url = '/api/linea';
+    let method = 'POST';
+    let body = { nombre, nave: { id: naveId }, parada: { id: paradaId } };
+    if (currentAction === "edit") {
+        method = 'PUT';
+        body = { id, nombre, nave: { id: naveId }, parada: { id: paradaId } };
+    }
+    const res = await fetch(url, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+    });
+	if (res.ok) {
+	    showToast("✅ Operación realizada con éxito", 'success');
+    	closePopup();
+    	cargarlineas();
+	} else {
+	    const errorText = await res.text();
+	    showToast(`❌ Error ${res.status}: ${errorText}`, 'danger');
+	}
+    	closePopup();
+    	cargarlineas();
+}
+
+async function confirmDelete() {
+    await fetch(`/api/linea/${deleteId}`, { method: 'DELETE' });
+    closePopup();
+    cargarlineas();
+}
+
+// showFeedbackPopup deprecated: use showToast(message, type) from /static/js/jsfunctions.js
+
+cargarlineas();
+</script>
+</body>
+</html>

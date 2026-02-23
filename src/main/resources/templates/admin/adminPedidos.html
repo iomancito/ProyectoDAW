@@ -1,0 +1,316 @@
+<!DOCTYPE HTML>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <title>Gestión de Pedidos - Almacén</title>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1"/>
+
+    <!-- Bootstrap CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <!-- FontAwesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Estilos -->
+    <link rel="stylesheet" th:href="@{/css/login.css}">
+    <script th:src="@{/js/jsfunctions.js}"></script>
+</head>
+<body class="bg-light">
+
+<div class="container my-4">
+
+    <!-- Barra superior -->
+    <nav class="navbar navbar-light bg-light mb-3 shadow-sm rounded p-2">
+        <div class="container-fluid">
+            <!-- Botón menú lateral -->
+            <button class="btn btn-success me-3" type="button" data-bs-toggle="offcanvas" data-bs-target="#sidebarMenu">
+                <i class="fa fa-bars"></i> Menú
+            </button>
+
+            <span class="navbar-text">
+                Usuario: <strong th:text="${#authentication.name}">NombreUsuario</strong>
+            </span>
+            <form th:action="@{/logout}" method="post">
+                <button class="btn btn-outline-danger btn-sm" type="submit">Cerrar sesión</button>
+            </form>
+        </div>
+    </nav>
+
+    <!-- Menú lateral -->
+    <div class="offcanvas offcanvas-start" tabindex="-1" id="sidebarMenu">
+        <div class="offcanvas-header">
+            <h5 class="offcanvas-title">Navegación</h5>
+            <button type="button" class="btn-close text-reset" data-bs-dismiss="offcanvas"></button>
+        </div>
+        <div class="offcanvas-body">
+            <ul class="list-unstyled">
+                <li><a href="/" class="text-decoration-none text-success"><i class="fa fa-home me-2"></i>Inicio</a></li>
+                <li><a href="/admin/usuarios" class="text-decoration-none text-success"><i class="fa fa-users me-2"></i>Gestión de Usuarios</a></li>
+                <li><a href="/admin/materiales" class="text-decoration-none text-success"><i class="fa fa-cogs me-2"></i>Gestión de Materiales</a></li>
+                <li><a href="/admin/paradas" class="text-decoration-none text-success"><i class="fa fa-cogs me-2"></i>Gestión de Paradas</a></li>
+                <li><a href="/admin/naves" class="text-decoration-none text-success"><i class="fa fa-cogs me-2"></i>Gestión de Naves</a></li>
+                <li><a href="/admin/lineas" class="text-decoration-none text-success"><i class="fa fa-cogs me-2"></i>Gestión de Líneas</a></li>
+                <li><a href="/admin/pedidos" class="text-decoration-none text-success"><i class="fa fa-boxes me-2"></i>Gestión de Pedidos</a></li>
+            </ul>
+        </div>
+    </div>
+
+    <!-- Título -->
+    <h2 class="text-center text-success mb-4">Gestión de Pedidos - Almacén</h2>
+
+    <!-- Filtros -->
+    <div class="card p-3 shadow-sm mb-4">
+        <div class="row g-3">
+            <div class="col-md-3">
+                <label for="filtroParada" class="form-label">Parada</label>
+                <select id="filtroParada" class="form-select">
+                    <option value="">SIN FILTRO</option>
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label for="filtroLinea" class="form-label">Línea</label>
+                <select id="filtroLinea" class="form-select">
+                    <option value="">SIN FILTRO</option>
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label for="filtroDesde" class="form-label">Desde</label>
+                <input type="datetime-local" id="filtroDesde" class="form-control">
+            </div>
+            <div class="col-md-3">
+                <label for="filtroHasta" class="form-label">Hasta</label>
+                <input type="datetime-local" id="filtroHasta" class="form-control">
+            </div>
+        </div>
+        <div class="d-flex justify-content-end mt-3">
+            <button class="btn btn-secondary me-2" id="btnLimpiarFiltros">Limpiar filtros</button>
+            
+        </div>
+    </div>
+
+    <!-- Tabla pedidos -->
+    <table class="table table-striped shadow-sm rounded">
+        <thead class="table-success">
+        <tr>
+            <th>Referencia</th>
+            <th>Descripción</th>
+            <th>Cantidad</th>
+            <th>Línea</th>
+            <th>Parada</th>
+            <th>Usuario</th>
+            <th>Fecha</th>
+            <th>Estado</th>
+        </tr>
+        </thead>
+        <tbody id="pedidoTableBody"></tbody>
+    </table>
+</div>
+
+<!-- Bootstrap JS -->
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+
+<!-- Tu JS de pedidos -->
+<script>
+    const pedidoTableBody = document.getElementById("pedidoTableBody");
+    const filtroParada = document.getElementById("filtroParada");
+    const filtroLinea = document.getElementById("filtroLinea");
+    const filtroDesde = document.getElementById("filtroDesde");
+    const filtroHasta = document.getElementById("filtroHasta");
+
+    // Estados que el almacén puede modificar
+    const ESTADOS_MODIFICABLES = [
+        "SOLICITADO",
+        "PREPARANDO",
+        "ENVIADO",
+        "RECIBIDO",
+        "NO_EXISTENCIAS",
+        "ALMACEN_EXTERNO"
+    ];
+
+    // Mapa de colores (bg y texto) para cada estado
+    const ESTADO_COLORS = {
+        "SOLICITADO":      { bg: '#ffc107', text: '#212529' }, // warning
+        "PREPARANDO":      { bg: '#0d6efd', text: '#ffffff' }, // primary
+        "ENVIADO":         { bg: '#0dcaf0', text: '#212529' }, // info
+        "NO_EXISTENCIAS":  { bg: '#dc3545', text: '#ffffff' }, // danger
+        "ALMACEN_EXTERNO": { bg: '#6c757d', text: '#ffffff' }, // secondary
+        "RECIBIDO":        { bg: '#198754', text: '#ffffff' }, // success
+        "DEFAULT":         { bg: '#212529', text: '#ffffff' }  // dark
+    };
+
+    // Helper para colores de estado (badge)
+    function estadoBadge(estado) {
+        switch (estado) {
+            case "SOLICITADO":       return `<span class="badge bg-warning text-dark">${estado}</span>`;
+            case "PREPARANDO":       return `<span class="badge bg-primary">${estado}</span>`;
+            case "ENVIADO":          return `<span class="badge bg-info text-dark">${estado}</span>`;
+            case "NO_EXISTENCIAS":   return `<span class="badge bg-danger">${estado}</span>`;
+            case "ALMACEN_EXTERNO":  return `<span class="badge bg-secondary">${estado}</span>`;
+            case "RECIBIDO":         return `<span class="badge bg-success">${estado}</span>`;
+            default:                 return `<span class="badge bg-dark">${estado}</span>`;
+        }
+    }
+
+    function getEstadoColor(estado) {
+        return ESTADO_COLORS[estado] || ESTADO_COLORS['DEFAULT'];
+    }
+
+    // Renderizar pedidos
+    async function cargarPedidos(filtros = {}) {
+        const resp = await fetch("/api/pedidos/buscar", {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify(filtros)
+        });
+        const pedidos = await resp.json();
+
+        pedidoTableBody.innerHTML = "";
+        pedidos.forEach(p => {
+            const tr = document.createElement("tr");
+
+            // Si el estado es modificable → dropdown, si no → badge
+            let estadoHTML = "";
+            if (ESTADOS_MODIFICABLES.includes(p.estado)) {
+                // Construimos opciones SIN estilos inline: el desplegable mostrará estilos por defecto.
+                const opciones = ESTADOS_MODIFICABLES.map(e => {
+                    return `<option value="${e}" ${e === p.estado ? "selected" : ""}>${e}</option>`;
+                }).join("");
+
+                estadoHTML = `
+                    <select class="form-select form-select-sm estado-select" onchange="cambiarEstado(${p.id}, this.value); colorearSelectEstado(this);">
+                        ${opciones}
+                    </select>
+                `;
+            } else {
+                estadoHTML = estadoBadge(p.estado);
+            }
+
+            tr.innerHTML = `
+                <td>${p.material.referencia}</td>
+                <td>${p.material.descripcion}</td>
+                <td>${p.cantidad}</td>
+                <td>${p.lineaProduccion.nombre}</td>
+                <td>${p.parada.nombre}</td>
+                <td>${p.usuario.nombre}</td>
+                <td>${new Date(p.fecha).toLocaleString()}</td>
+                <td>${estadoHTML}</td>
+            `;
+            pedidoTableBody.appendChild(tr);
+
+            // Aplicar color al select colapsado (background del select = color de la opción seleccionada)
+            tr.querySelectorAll("select").forEach(sel => colorearSelectEstado(sel));
+        });
+    }
+
+    // PUT para cambiar estado
+    async function cambiarEstado(pedidoId, nuevoEstado) {
+        try {
+            const resp = await fetch(`/api/pedidos/${pedidoId}/estado`, {
+                method: "PUT",
+                headers: {"Content-Type": "application/json"},
+                body: JSON.stringify({estado: nuevoEstado})
+            });
+            if (!resp.ok) {
+                throw new Error("Error al actualizar el estado");
+            }
+            await cargarPedidos({
+                paradaId: filtroParada.value || null,
+                lineaId: filtroLinea.value || null,
+                desde: filtroDesde.value || null,
+                hasta: filtroHasta.value || null
+            });
+        } catch (err) {
+            showToast("No se pudo cambiar el estado: " + err.message, 'danger');
+        }
+    }
+
+    // Cargar paradas y líneas en filtros
+    async function cargarFiltros() {
+        const respParadas = await fetch("/api/parada");
+        const paradas = await respParadas.json();
+        paradas.forEach(p => {
+            filtroParada.innerHTML += `<option value="${p.id}">${p.nombre}</option>`;
+        });
+
+        const respLineas = await fetch("/api/linea");
+        const lineas = await respLineas.json();
+        lineas.forEach(l => {
+            filtroLinea.innerHTML += `<option value="${l.id}">${l.nombre}</option>`;
+        });
+    }
+
+    function colorearSelectEstado(select) {
+        // Quitamos clases de fondo de Bootstrap para evitar conflicto visual
+        select.classList.remove("bg-warning", "bg-primary", "bg-info", "bg-danger", "bg-secondary", "bg-success", "bg-dark", "text-white", "text-dark");
+
+        // Buscamos color para la opción seleccionada
+        const selValue = select.value;
+        const c = getEstadoColor(selValue);
+
+        // Aplicamos estilo inline al select para que, cuando esté colapsado, muestre el color correspondiente
+        select.style.backgroundColor = c.bg;
+        select.style.color = c.text;
+
+        // Opcional: si el navegador no respeta estilos de <option> al desplegar, al menos las opciones tendrán inline styles (en la mayoría de navegadores modernos sí funcionan)
+    }
+
+    // Configurar filtros por defecto
+    function inicializarFiltros() {
+        const ahora = new Date();
+        const desde = new Date(ahora.getTime() - 24*60*60*1000); // 24h antes
+
+        filtroDesde.value = desde.toISOString().slice(0,16);
+        filtroHasta.value = null;
+
+        filtroParada.value = "";
+        filtroLinea.value = "";
+    }
+
+    // Botones filtros
+    document.getElementById("btnLimpiarFiltros").addEventListener("click", () => {
+        inicializarFiltros();
+        cargarPedidos({
+            desde: filtroDesde.value,
+            hasta: filtroHasta.value
+        });
+    });
+
+
+    // Inicializar
+        (async () => {
+            inicializarFiltros();
+            await cargarFiltros();
+
+            // Ahora que los selects están rellenos, engancho eventos
+            ["filtroParada", "filtroLinea", "filtroDesde", "filtroHasta"].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) {
+                    el.addEventListener("change", () => {
+                        cargarPedidos({
+                            paradaId: filtroParada.value || null,
+                            lineaId: filtroLinea.value || null,
+                            desde: filtroDesde.value || null,
+                            hasta: filtroHasta.value || null
+                        });
+                    });
+                }
+            });
+
+            // Primera carga
+            await cargarPedidos({
+                desde: filtroDesde.value,
+                hasta: filtroHasta.value
+            });
+        })();
+
+        // Auto refresh cada 30s
+        setInterval(() => {
+            cargarPedidos({
+                paradaId: filtroParada.value || null,
+                lineaId: filtroLinea.value || null,
+                desde: filtroDesde.value || null,
+                hasta: filtroHasta.value || null
+            });
+        }, 30000);
+</script>
+
+</body>
+</html>

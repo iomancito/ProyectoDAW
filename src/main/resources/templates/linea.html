@@ -1,0 +1,252 @@
+<!DOCTYPE HTML>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <title>Pedidos</title>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1"/>
+
+    <!-- Bootstrap CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+
+    <!-- Hoja de estilos personalizada -->
+    <link rel="stylesheet" th:href="@{/css/login.css}">
+    <script th:src="@{/js/jsfunctions.js}"></script>
+</head>
+<body class="bg-light">
+
+<div class="container my-5">
+	<nav class="navbar navbar-light bg-light mb-3">
+	  <div class="container-fluid">
+	    <span class="navbar-text">
+	      Usuario: <strong th:text="${#authentication.name}">NombreUsuario</strong>
+	    </span>
+	    <form th:action="@{/logout}" method="post">
+	      <button class="btn btn-outline-danger btn-sm" type="submit">Cerrar sesión</button>
+	    </form>
+	  </div>
+	</nav>
+    <h2 class="text-center text-success mb-4">Gestión de Pedidos</h2>
+
+    <!-- Botón para abrir modal -->
+    <div class="d-flex justify-content-end mb-3">
+        <button class="btn btn-success" data-bs-toggle="modal" data-bs-target="#nuevoPedidoModal">Nuevo Pedido</button>
+    </div>
+
+    <!-- Listado de pedidos -->
+    <table class="table table-striped shadow-sm rounded">
+        <thead class="table-success">
+        <tr>
+            <th>Referencia</th>
+            <th>Descripción</th>
+            <th>Cantidad</th>
+            <th>Línea</th>
+            <th>Parada</th>
+            <th>Fecha</th>
+            <th>Estado</th>
+            <th class="text-center">Acciones</th>
+			<th class="text-center">Recibido</th>
+        </tr>
+        </thead>
+        <tbody id="pedidoTableBody">
+        <!-- Se rellenará dinámicamente con fetch -->
+        </tbody>
+    </table>
+</div>
+
+<!-- Modal Nuevo Pedido -->
+<div class="modal fade" id="nuevoPedidoModal" tabindex="-1" aria-labelledby="nuevoPedidoLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4 shadow">
+            <div class="modal-header bg-success text-white">
+                <h5 class="modal-title" id="nuevoPedidoLabel">Nuevo Pedido</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="pedidoForm">
+                    <div class="mb-3">
+                        <label for="materialRef" class="form-label">Referencia de Material</label>
+                        <input type="text" class="form-control" id="materialRef" placeholder="Buscar referencia...">
+                        <ul class="list-group mt-2" id="materialSuggestions"></ul>
+                        <input type="hidden" id="materialId">
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="cantidad" class="form-label">Cantidad</label>
+                        <select class="form-select" id="cantidad">
+                            <option value="">Selecciona cantidad</option>
+                            <script>
+                                for (let i = 1; i <= 11; i++) {
+                                    document.write(`<option value="${i}">${i}</option>`);
+                                }
+                            </script>
+                        </select>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" class="btn btn-success" id="guardarPedidoBtn">Guardar</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Bootstrap JS -->
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+
+<script>
+    const pedidoTableBody = document.getElementById("pedidoTableBody");
+	
+	// Función helper para dar color al estado
+	function estadoBadge(estado) {
+	    switch (estado) {
+	        case "SOLICITADO":       return `<span class="badge bg-warning text-dark">${estado}</span>`;
+	        case "PREPARANDO":       return `<span class="badge bg-primary">${estado}</span>`;
+	        case "ENVIADO":          return `<span class="badge bg-info text-dark">${estado}</span>`;
+	        case "RECIBIDO":         return `<span class="badge bg-success">${estado}</span>`;
+	        case "NO_EXISTENCIAS":   return `<span class="badge bg-danger">${estado}</span>`;
+	        case "ALMACEN_EXTERNO":  return `<span class="badge bg-secondary">${estado}</span>`;
+	        default:                 return `<span class="badge bg-dark">${estado}</span>`;
+	    }
+	}
+	
+    // Cargar pedidos del usuario actual
+    async function cargarPedidos() {
+        const resp = await fetch("/api/pedidos/usuario"); // aquí deberías filtrar en backend por usuario autenticado
+        const pedidos = await resp.json();
+
+        pedidoTableBody.innerHTML = "";
+        pedidos.forEach(p => {
+            const tr = document.createElement("tr");
+            tr.innerHTML = `
+                <td>${p.material.referencia}</td>
+                <td>${p.material.descripcion}</td>
+                <td>${p.cantidad}</td>
+                <td>${p.lineaProduccion.nombre}</td>
+                <td>${p.parada.nombre}</td>
+                <td>${new Date(p.fecha).toLocaleString()}</td>
+                <td>${estadoBadge(p.estado)}</td>
+                <td class="text-center">
+                    <button class="btn btn-danger btn-sm" onclick="eliminarPedido(${p.id})">Eliminar</button>
+                </td>
+				<td class="text-center">
+				    ${
+				      p.estado === "ENVIADO"
+				        ? `<input type="checkbox" onchange="marcarRecibido(${p.id}, this)">`
+				        : p.estado === "RECIBIDO"
+				            ? `<input type="checkbox" checked disabled>`
+				            : ``
+				    }
+				</td>
+            `;
+            pedidoTableBody.appendChild(tr);
+        });
+    }
+
+    // Autocompletar materiales
+    const materialRefInput = document.getElementById("materialRef");
+    const materialSuggestions = document.getElementById("materialSuggestions");
+    const materialIdInput = document.getElementById("materialId");
+
+	function debounce(fn, delay) {
+	  let timer = null;
+	  return (...args) => {
+	    clearTimeout(timer);
+	    timer = setTimeout(() => fn(...args), delay);
+	  };
+	}
+	
+	// debounce de 500 ms
+	const debouncedSearch = debounce((e) => {
+	  search();
+	}, 500);
+	
+	materialRefInput.addEventListener("input", debouncedSearch);
+	
+    async function search() {
+        const ref = materialRefInput.value.trim();
+        if (ref.length < 2) {
+            materialSuggestions.innerHTML = "";
+            return;
+        }
+        const resp = await fetch(`/api/material/referencia/${ref}`);
+        const materiales = await resp.json();
+        materialSuggestions.innerHTML = "";
+        materiales.forEach(m => {
+            const li = document.createElement("li");
+            li.classList.add("list-group-item", "list-group-item-action");
+            li.textContent = `${m.referencia} - ${m.descripcion}`;
+            li.onclick = () => {
+                materialRefInput.value = m.referencia;
+                materialIdInput.value = m.id;
+                materialSuggestions.innerHTML = "";
+            };
+            materialSuggestions.appendChild(li);
+        });
+    };
+
+    // Guardar pedido
+    document.getElementById("guardarPedidoBtn").addEventListener("click", async () => {
+        const materialId = materialIdInput.value;
+        const cantidad = document.getElementById("cantidad").value;
+
+        if (!materialId || !cantidad) {
+            showToast('Debe seleccionar material y cantidad', 'warning');
+            return;
+        }
+
+        const resp = await fetch("/api/pedidos", {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({materialId, cantidad})
+        });
+
+        if (resp.ok) {
+            showToast('Pedido creado correctamente', 'success');
+            document.getElementById("pedidoForm").reset();
+            const modal = bootstrap.Modal.getInstance(document.getElementById("nuevoPedidoModal"));
+            modal.hide();
+            cargarPedidos();
+        } else {
+            showToast('Error al crear el pedido', 'danger');
+        }
+    });
+
+    //Marcar pedido como recibido
+    async function marcarRecibido(id, checkbox) {
+        if (!checkbox.checked) return; // no permitir desmarcar
+
+        const resp = await fetch(`/api/pedidos/${id}/estado`, {
+            method: "PUT",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({estado: "RECIBIDO"})
+        });
+
+        if (resp.ok) {
+            showToast('Pedido marcado como RECIBIDO', 'success');
+            cargarPedidos();
+        } else {
+            showToast('Error al actualizar el estado', 'danger');
+            checkbox.checked = false; // revertir si falla
+        }
+    }
+    
+    // Eliminar pedido
+    async function eliminarPedido(id) {
+        // Eliminación directa sin diálogo nativo; mostrar toast con resultado
+        const resp = await fetch(`/api/pedidos/${id}`, {method: "DELETE"});
+        if (resp.ok) {
+            showToast('Pedido eliminado', 'success');
+            cargarPedidos();
+        } else {
+            showToast('No se pudo eliminar el pedido', 'danger');
+        }
+    }
+    
+    // Inicializar
+    cargarPedidos();
+	setInterval(cargarPedidos, 30000);
+</script>
+
+</body>
+</html>

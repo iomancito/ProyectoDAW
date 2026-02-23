@@ -1,0 +1,1 @@
+typeSearchIndex = [{"l":"All Classes and Interfaces","u":"allclasses-index.html"},{"p":"com.web_service.api.usuario","l":"UsuarioService"}];updateSearchResults();

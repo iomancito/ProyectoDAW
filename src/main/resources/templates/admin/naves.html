@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <title>Gestión de Naves</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
+    <!-- Bootstrap + FontAwesome -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+    <!-- Hoja de estilos personalizada -->
+    <link rel="stylesheet" th:href="@{/css/login.css}">
+	<script th:src="@{/js/jsfunctions.js}"></script>
+</head>
+<body class="bg-light">
+
+	<div class="toast-container position-fixed top-0 start-50 translate-middle-x p-3">
+	  <div id="alert-toast" class="toast align-items-center text-bg-success border-0" role="alert">
+	    <div class="d-flex">
+	      <div class="toast-body">
+	        ¡Operación realizada con éxito!
+	      </div>
+	      <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button>
+	    </div>
+	  </div>
+	</div>
+	
+<div class="container py-5">
+	<!-- Barra superior -->
+	<nav class="navbar navbar-light bg-light mb-3 shadow-sm rounded p-2">
+	    <div class="container-fluid">
+	        <!-- Botón menú lateral -->
+	        <button class="btn btn-success me-3" type="button" data-bs-toggle="offcanvas" data-bs-target="#sidebarMenu">
+	            <i class="fa fa-bars"></i> Menú
+	        </button>
+
+	        <span class="navbar-text">
+	            Usuario: <strong th:text="${#authentication.name}">NombreUsuario</strong>
+	        </span>
+	        <form th:action="@{/logout}" method="post">
+	            <button class="btn btn-outline-danger btn-sm" type="submit">Cerrar sesión</button>
+	        </form>
+	    </div>
+	</nav>
+	
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h1 class="text-success">Gestión de Naves</h1>
+        <button class="btn btn-success" onclick="openCreatePopup()">
+            <i class="fa fa-plus"></i> Añadir nave
+        </button>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table table-bordered table-hover align-middle text-center bg-white shadow-sm rounded">
+            <thead class="table-success">
+                <tr>
+                    <th>ID</th>
+                    <th>Nombre</th>
+                    <th style="width: 150px;">Acciones</th>
+                </tr>
+            </thead>
+            <tbody id="naves-table-body">
+                <!-- JS insertará las filas -->
+            </tbody>
+        </table>
+    </div>
+
+	
+	<!-- Menú lateral Offcanvas -->
+	<div class="offcanvas offcanvas-start" tabindex="-1" id="sidebarMenu">
+	    <div class="offcanvas-header">
+	        <h5 class="offcanvas-title">Navegación</h5>
+	        <button type="button" class="btn-close text-reset" data-bs-dismiss="offcanvas"></button>
+	    </div>
+	    <div class="offcanvas-body">
+			<ul class="list-unstyled">
+			    <li><a href="/" class="text-decoration-none text-success"><i class="fa fa-home me-2"></i>Inicio</a></li>
+			    <li><a href="/admin/usuarios" class="text-decoration-none text-success"><i class="fa fa-users me-2"></i>Gestión de Usuarios</a></li>
+			    <li><a href="/admin/materiales" class="text-decoration-none text-success"><i class="fa fa-cogs me-2"></i>Gestión de Materiales</a></li>
+				<li><a href="/admin/paradas" class="text-decoration-none text-success"><i class="fa fa-cogs me-2"></i>Gestión de Paradas</a></li>
+				<li><a href="/admin/naves" class="text-decoration-none text-success"><i class="fa fa-cogs me-2"></i>Gestión de Naves</a></li>
+				<li><a href="/admin/lineas" class="text-decoration-none text-success"><i class="fa fa-cogs me-2"></i>Gestión de Líneas</a></li>
+				<li><a href="/admin/pedidos" class="text-decoration-none text-success"><i class="fa fa-cogs me-2"></i>Gestión de Pedidos</a></li>
+			</ul>
+	    </div>
+	</div>
+</div>
+
+<!-- Overlay y popups -->
+<div id="overlay" class="overlay"></div>
+
+<div id="popup-form" class="popup rounded shadow-lg">
+    <h4 id="popup-title" class="text-success mb-3"></h4>
+    <input type="hidden" id="nave-id">
+    <div class="mb-3">
+        <label for="nave-nombre" class="form-label">Nombre:</label>
+        <input type="text" id="nave-nombre" class="form-control" placeholder="Introduce el nombre">
+    </div>
+    <div class="popup-buttons">
+        <button class="btn btn-success me-2" onclick="saveNave()">Aceptar</button>
+        <button class="btn btn-outline-secondary" onclick="closePopup()">Cancelar</button>
+    </div>
+</div>
+
+<div id="popup-delete" class="popup rounded shadow-lg">
+    <h5 id="delete-message" class="mb-4"></h5>
+    <div class="popup-buttons">
+        <button class="btn btn-danger me-2" onclick="confirmDelete()">Sí</button>
+        <button class="btn btn-outline-secondary" onclick="closePopup()">No</button>
+    </div>
+</div>
+
+<!-- JS -->
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+async function cargarNaves() {
+    const res = await fetch('/api/nave');
+    const naves = await res.json();
+    const tbody = document.getElementById('naves-table-body');
+    tbody.innerHTML = '';
+    naves.forEach(p => {
+        const row = document.createElement('tr');
+        row.innerHTML = `
+            <td>${p.id}</td>
+            <td>${p.nombre}</td>
+            <td>
+                <button class="btn btn-sm btn-outline-primary me-2" onclick="openEditPopup(${p.id}, '${p.nombre}')">
+                    <i class="fa fa-pencil"></i>
+                </button>
+                <button class="btn btn-sm btn-outline-danger" onclick="openDeletePopup(${p.id}, '${p.nombre}')">
+                    <i class="fa fa-trash"></i>
+                </button>
+            </td>
+        `;
+        tbody.appendChild(row);
+    });
+}
+
+let currentAction = null;
+let deleteId = null;
+
+function openCreatePopup() {
+    document.getElementById('popup-title').innerText = "Crear nueva nave";
+    document.getElementById('nave-id').value = "";
+    document.getElementById('nave-nombre').value = "";
+    currentAction = "create";
+    showPopup('popup-form');
+}
+
+function openEditPopup(id, nombre) {
+    document.getElementById('popup-title').innerText = "Editar nave";
+    document.getElementById('nave-id').value = id;
+    document.getElementById('nave-nombre').value = nombre;
+    currentAction = "edit";
+    showPopup('popup-form');
+}
+
+function openDeletePopup(id, nombre) {
+    document.getElementById('delete-message').innerText = `¿Desea eliminar la nave "${nombre}"?`;
+    deleteId = id;
+    showPopup('popup-delete');
+}
+
+function showPopup(id) {
+    document.getElementById('overlay').style.display = 'block';
+    document.getElementById(id).style.display = 'block';
+}
+
+function closePopup() {
+    document.getElementById('overlay').style.display = 'none';
+    document.querySelectorAll('.popup').forEach(p => p.style.display = 'none');
+}
+
+async function saveNave() {
+    const id = document.getElementById('nave-id').value;
+    const nombre = document.getElementById('nave-nombre').value;
+    if (!nombre.trim()) {
+        alert("El nombre no puede estar vacío");
+        return;
+    }
+    let url = '/api/nave';
+    let method = 'POST';
+    let body = { nombre };
+    if (currentAction === "edit") {
+        method = 'PUT';
+        body = { id, nombre };
+    }
+    const response = await fetch(url, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+    });
+	
+	showToast(response.ok ? "Operación realizada con éxito" : (await response.json()).error, response.ok ? "success" : "danger");
+    closePopup();
+    cargarNaves();
+}
+
+async function confirmDelete() {
+    const response = await fetch(`/api/nave/${deleteId}`, { method: 'DELETE' });
+	response.ok ? showToast("Operación realizada con éxito", "success") : showToast((await response.json()).error, "danger");
+    closePopup();
+	cargarNaves();
+}
+
+cargarNaves();
+</script>
+</body>
+</html>

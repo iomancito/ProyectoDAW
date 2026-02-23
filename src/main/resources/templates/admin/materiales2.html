@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8" />
+  <title>Gestión de Materiales</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <!-- Bootstrap + FontAwesome -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet"/>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"/>
+
+  <!-- Hoja de estilos personalizada (usa la misma que tu app) -->
+  <link rel="stylesheet" href="/css/login.css"/>
+
+  <!-- Asegura que los popups NO salgan a pantalla completa al cargar -->
+  <style>
+    .popup { display: none; max-width: 520px; width: 92%; background: #fff; padding: 16px; }
+    .overlay { display: none; }
+    .form-hint { font-size: .875rem; color: #6c757d; }
+  </style>
+  <script th:src="@{/js/jsfunctions.js}"></script>
+
+</head>
+<body class="bg-light">
+
+	<div class="toast-container position-fixed top-0 start-50 translate-middle-x p-3">
+	  <div id="alert-toast" class="toast align-items-center text-bg-success border-0" role="alert">
+	    <div class="d-flex">
+	      <div class="toast-body">
+	        ¡Operación realizada con éxito!
+	      </div>
+	      <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button>
+	    </div>
+	  </div>
+	</div>
+	
+<div class="container py-5">
+
+	<!-- Barra superior -->
+	<nav class="navbar navbar-light bg-light mb-3 shadow-sm rounded p-2">
+	    <div class="container-fluid">
+	        <!-- Botón menú lateral -->
+	        <button class="btn btn-success me-3" type="button" data-bs-toggle="offcanvas" data-bs-target="#sidebarMenu">
+	            <i class="fa fa-bars"></i> Menú
+	        </button>
+
+	        <span class="navbar-text">
+	            Usuario: <strong th:text="${#authentication.name}">NombreUsuario</strong>
+	        </span>
+	        <form th:action="@{/logout}" method="post">
+	            <button class="btn btn-outline-danger btn-sm" type="submit">Cerrar sesión</button>
+	        </form>
+	    </div>
+	</nav>
+
+  <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-4">
+    <h1 class="text-success m-0">Gestión de Materiales</h1>
+    <div class="d-flex gap-2">
+      <div class="input-group">
+        <select id="filtro-campo" class="form-select">
+          <option value="referencia" selected>Referencia</option>
+          <option value="nombre">Nombre</option>
+          <option value="descripcion">Descripción</option>
+        </select>
+        <input id="filtro-texto" type="text" class="form-control" placeholder="Buscar..." />
+        <button class="btn btn-outline-success" id="btn-buscar"><i class="fa fa-search"></i></button>
+        <button class="btn btn-outline-secondary" id="btn-limpiar"><i class="fa fa-eraser"></i></button>
+      </div>
+      <button class="btn btn-success" onclick="openCreatePopup()">
+        <i class="fa fa-plus"></i> Añadir material
+      </button>
+    </div>
+  </div>
+
+  <div class="table-responsive">
+    <table class="table table-bordered table-hover align-middle text-center bg-white shadow-sm rounded">
+      <thead class="table-success">
+      <tr>
+        <th>ID</th>
+        <th>Referencia</th>
+        <th>Nombre</th>
+        <th>Descripción</th>
+        <th>Ubicación</th>
+        <th style="width: 150px;">Acciones</th>
+      </tr>
+      </thead>
+      <tbody id="materiales-table-body"></tbody>
+    </table>
+  </div>
+
+  <!-- Menú lateral Offcanvas -->
+  <div class="offcanvas offcanvas-start" tabindex="-1" id="sidebarMenu">
+    <div class="offcanvas-header">
+      <h5 class="offcanvas-title">Navegación</h5>
+      <button type="button" class="btn-close text-reset" data-bs-dismiss="offcanvas"></button>
+    </div>
+    <div class="offcanvas-body">
+		<ul class="list-unstyled">
+		    <li><a href="/" class="text-decoration-none text-success"><i class="fa fa-home me-2"></i>Inicio</a></li>
+		    <li><a href="/admin/usuarios" class="text-decoration-none text-success"><i class="fa fa-users me-2"></i>Gestión de Usuarios</a></li>
+		    <li><a href="/admin/materiales" class="text-decoration-none text-success"><i class="fa fa-cogs me-2"></i>Gestión de Materiales</a></li>
+			<li><a href="/admin/paradas" class="text-decoration-none text-success"><i class="fa fa-cogs me-2"></i>Gestión de Paradas</a></li>
+			<li><a href="/admin/naves" class="text-decoration-none text-success"><i class="fa fa-cogs me-2"></i>Gestión de Naves</a></li>
+			<li><a href="/admin/lineas" class="text-decoration-none text-success"><i class="fa fa-cogs me-2"></i>Gestión de Líneas</a></li>
+			<li><a href="/admin/pedidos" class="text-decoration-none text-success"><i class="fa fa-cogs me-2"></i>Gestión de Pedidos</a></li>
+		</ul>
+    </div>
+  </div>
+</div>
+
+<!-- Overlay y popups -->
+<div id="overlay" class="overlay"></div>
+
+<!-- Popup crear/editar -->
+<div id="popup-form" class="popup rounded shadow-lg" style="display:none;">
+  <h4 id="popup-title" class="text-success mb-3"></h4>
+  <input type="hidden" id="material-id"/>
+
+  <div class="mb-3">
+    <label for="material-referencia" class="form-label">Referencia <span class="text-danger">*</span></label>
+    <input type="text" id="material-referencia" class="form-control" placeholder="p.ej. REF-123"
+           required minlength="3" maxlength="50" pattern="^[A-Za-z0-9 _\-\.]+$" />
+    <div class="form-text form-hint">
+      3–50 caracteres. Permitidos letras, números, espacios, guion (-), subrayado (_) y punto (.).
+    </div>
+    <div class="invalid-feedback">La referencia es obligatoria y debe tener entre 3 y 50 caracteres válidos.</div>
+  </div>
+
+  <div class="mb-3">
+    <label for="material-nombre" class="form-label">Nombre</label>
+    <input type="text" id="material-nombre" class="form-control" placeholder="Nombre del material" maxlength="100"/>
+  </div>
+
+  <div class="mb-3">
+    <label for="material-descripcion" class="form-label">Descripción</label>
+    <textarea id="material-descripcion" class="form-control" rows="3" maxlength="200"
+              placeholder="Descripción (máx. 200)"></textarea>
+    <div class="form-text form-hint">Máximo 200 caracteres.</div>
+  </div>
+
+  <div class="mb-3">
+    <label for="material-ubicacion" class="form-label">Ubicación</label>
+    <input type="text" id="material-ubicacion" class="form-control" placeholder="Pasillo/estantería" maxlength="80"/>
+  </div>
+
+  <div class="popup-buttons d-flex justify-content-end gap-2">
+    <button class="btn btn-success" onclick="saveMaterial()"><i class="fa fa-check"></i> Aceptar</button>
+    <button class="btn btn-outline-secondary" onclick="closePopup()"><i class="fa fa-times"></i> Cancelar</button>
+  </div>
+</div>
+
+<!-- Popup borrar -->
+<div id="popup-delete" class="popup rounded shadow-lg" style="display:none;">
+  <h5 id="delete-message" class="mb-4"></h5>
+  <div class="popup-buttons d-flex justify-content-end gap-2">
+    <button class="btn btn-danger" onclick="confirmDelete()"><i class="fa fa-trash"></i> Sí</button>
+    <button class="btn btn-outline-secondary" onclick="closePopup()"><i class="fa fa-times"></i> No</button>
+  </div>
+</div>
+
+<!-- JS -->
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+  // =========================
+  //  Helpers UI Popups
+  // =========================
+  function showPopup(id) {
+    document.getElementById('overlay').style.display = 'block';
+    const el = document.getElementById(id);
+    el.style.display = 'block';
+  }
+  function closePopup() {
+    document.getElementById('overlay').style.display = 'none';
+    document.querySelectorAll('.popup').forEach(p => p.style.display = 'none');
+  }
+  function showFeedbackPopup(message, type = 'info') {
+    const feedback = document.createElement('div');
+    const bsClass = type === 'success' ? 'alert-success'
+                  : type === 'danger' ? 'alert-danger'
+                  : type === 'warning' ? 'alert-warning'
+                  : 'alert-info';
+    feedback.className = 'alert ' + bsClass + ' position-fixed top-0 start-50 translate-middle-x mt-3 shadow';
+    feedback.style.zIndex = 9999;
+    feedback.innerText = message;
+    document.body.appendChild(feedback);
+    setTimeout(() => feedback.remove(), 3000);
+  }
+
+  // =========================
+  //  Cargar tabla
+  // =========================
+  async function cargarMateriales() {
+    try {
+      const res = await fetch('/api/material');
+      if (!res.ok) throw new Error('No se pudieron cargar los materiales');
+      const materiales = await res.json();
+      pintarTabla(materiales);
+    } catch (e) {
+      showFeedbackPopup('❌ ' + e.message, 'danger');
+    }
+  }
+
+  function pintarTabla(materiales) {
+    const tbody = document.getElementById('materiales-table-body');
+    tbody.innerHTML = '';
+    materiales.forEach(m => {
+      const row = document.createElement('tr');
+      row.innerHTML = `
+        <td>${m.id}</td>
+        <td>${escapeHtml(m.referencia) || ''}</td>
+        <td>${escapeHtml(m.nombre) || ''}</td>
+        <td class="text-start">${escapeHtml(m.descripcion) || ''}</td>
+        <td>${escapeHtml(m.ubicacion) || ''}</td>
+        <td>
+          <button class="btn btn-sm btn-outline-primary me-2" 
+                  onclick="openEditPopup(${m.id}, '${jsStr(m.referencia)}', '${jsStr(m.nombre)}', '${jsStr(m.descripcion)}', '${jsStr(m.ubicacion)}')">
+            <i class="fa fa-pencil"></i>
+          </button>
+          <button class="btn btn-sm btn-outline-danger" onclick="openDeletePopup(${m.id}, '${jsStr(m.referencia)}')">
+            <i class="fa fa-trash"></i>
+          </button>
+        </td>
+      `;
+      tbody.appendChild(row);
+    });
+  }
+
+  // =========================
+  //  Búsqueda
+  // =========================
+  document.getElementById('btn-buscar').addEventListener('click', buscar);
+  document.getElementById('btn-limpiar').addEventListener('click', () => {
+    document.getElementById('filtro-campo').value = 'referencia';
+    document.getElementById('filtro-texto').value = '';
+    cargarMateriales();
+  });
+
+  async function buscar() {
+    const campo = document.getElementById('filtro-campo').value;
+    const texto = document.getElementById('filtro-texto').value.trim();
+    if (campo === 'todos' || texto.length === 0) {
+      cargarMateriales();
+      return;
+    }
+    let url = '/api/material';
+    if (campo === 'referencia') url += '/referencia/' + encodeURIComponent(texto);
+    if (campo === 'nombre')     url += '/nombre/'     + encodeURIComponent(texto);
+    if (campo === 'descripcion')url += '/descripcion/'+ encodeURIComponent(texto);
+
+    try {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error('Error en la búsqueda');
+      const materiales = await res.json();
+      pintarTabla(materiales);
+    } catch (e) {
+      showFeedbackPopup('❌ ' + e.message, 'danger');
+    }
+  }
+
+  // =========================
+  //  Abrir popups
+  // =========================
+  let currentAction = null;
+  let deleteId = null;
+
+  function openCreatePopup() {
+    document.getElementById('popup-title').innerText = 'Crear nuevo material';
+    document.getElementById('material-id').value = '';
+    document.getElementById('material-referencia').value = '';
+    document.getElementById('material-nombre').value = '';
+    document.getElementById('material-descripcion').value = '';
+    document.getElementById('material-ubicacion').value = '';
+    clearValidity();
+    currentAction = 'create';
+    showPopup('popup-form');
+  }
+
+  function openEditPopup(id, referencia, nombre, descripcion, ubicacion) {
+    document.getElementById('popup-title').innerText = 'Editar material';
+    document.getElementById('material-id').value = id;
+    document.getElementById('material-referencia').value = decodeURIComponent(referencia);
+    document.getElementById('material-nombre').value = decodeURIComponent(nombre);
+    document.getElementById('material-descripcion').value = decodeURIComponent(descripcion);
+    document.getElementById('material-ubicacion').value = decodeURIComponent(ubicacion);
+    clearValidity();
+    currentAction = 'edit';
+    showPopup('popup-form');
+  }
+
+  function openDeletePopup(id, referencia) {
+    document.getElementById('delete-message').innerText = `¿Desea eliminar el material "${decodeURIComponent(referencia)}"?`;
+    deleteId = id;
+    showPopup('popup-delete');
+  }
+
+  // =========================
+  //  Validaciones cliente
+  // =========================
+  function clearValidity() {
+    const ref = document.getElementById('material-referencia');
+    ref.classList.remove('is-invalid');
+  }
+  function validarFormulario() {
+    const ref = document.getElementById('material-referencia');
+    const pattern = /^[A-Za-z0-9 _\-\.]{3,50}$/;
+    const ok = pattern.test(ref.value.trim());
+    ref.classList.toggle('is-invalid', !ok);
+    return ok;
+  }
+
+  // =========================
+  //  Guardar (POST/PUT)
+  // =========================
+  async function saveMaterial() {
+    if (!validarFormulario()) {
+      showFeedbackPopup('⚠️ Revisa los campos marcados en rojo', 'warning');
+      return;
+    }
+
+    const id = document.getElementById('material-id').value;
+    const referencia = document.getElementById('material-referencia').value.trim();
+    const nombre = document.getElementById('material-nombre').value.trim();
+    const descripcion = document.getElementById('material-descripcion').value.trim();
+    const ubicacion = document.getElementById('material-ubicacion').value.trim();
+
+    let url = '/api/material';
+    let method = 'POST';
+    let body = { referencia, nombre, descripcion, ubicacion };
+
+    if (currentAction === 'edit') {
+      method = 'PUT';
+      body = { id, referencia, nombre, descripcion, ubicacion };
+    }
+
+    
+      const response = await fetch(url, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+	  showToast(response.ok ? "Operación realizada con éxito" : (await response.json()).error, response.ok ? "success" : "danger");
+	  closePopup();
+	  cargarMateriales();
+
+  }
+
+  // =========================
+  //  Eliminar (DELETE)
+  // =========================
+async function confirmDelete() {
+	const response = await fetch(`/api/material/${deleteId}`, { method: 'DELETE' });
+	showToast(response.ok ? "Operación realizada con éxito" : (await response.json()).error, response.ok ? "success" : "danger");
+	closePopup();
+	cargarMateriales();
+   
+}
+
+  // =========================
+  //  Utilidades seguras
+  // =========================
+  function escapeHtml(s) {
+    if (s == null) return '';
+    return String(s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+  // Para insertar strings en atributos/plantillas JS sin romper comillas
+  function jsStr(s) {
+    if (s == null) return '';
+    return encodeURIComponent(String(s));
+  }
+
+  // Init
+  cargarMateriales();
+</script>
+</body>
+</html>
